@@ -342,3 +342,32 @@ A mesma massa em uma tabela com 24 partições mensais, com o mesmo índice, `AN
 - **Soma zero mais cara.** O gatilho procura pela transação, sem data, e passa pelas 24 partições a cada gravação: 71 blocos em vez de 4.
 
 A maior vantagem da partição é descartar meses antigos de uma vez, e um razão não descarta nada. Vale medir de novo se a tabela deixar de caber na memória ou se surgir uma regra de arquivamento.
+
+## Backup e restauração
+
+Feito com a massa de 1 milhão, para um banco novo no mesmo servidor. O arquivo ficou com 46 MB; `pg_dump` levou 14 s e `pg_restore`, 16 s.
+
+```bash
+createdb -O carteira_dono carteira_restore          # como administrador
+pg_dump --format=custom --file=carteira.dump "$DATABASE_URL_CARGA"
+pg_restore --exit-on-error --dbname="$URL_RESTORE" carteira.dump
+psql "$URL_RESTORE" -x -f db/carga/invariantes.sql
+psql "$URL_RESTORE" -f db/carga/permissoes.sql
+```
+
+O backup leva as permissões, mas não os papéis, que são do servidor. Em um servidor novo, crie antes o dono e a aplicação (`db/papeis.sql`); sem isso, o `pg_restore` para no primeiro erro.
+
+| Conferência no banco restaurado | Resultado |
+|---|---|
+| Usuários, contas, transações, lançamentos | 2.000, 2.001, 500.000 e 1.000.000, iguais à origem |
+| Soma de todos os lançamentos | 0 |
+| Transações sem 2 lançamentos ou sem soma zero | 0 |
+| Contas com saldo diferente da soma | 0 |
+| MD5 do conteúdo de contas, transações e lançamentos | igual à origem |
+| Índices, migrations aplicadas e sequência do `id` | iguais à origem |
+| Permissões de `carteira_app` | iguais à origem |
+| `carteira_app` tenta `UPDATE` e `DELETE` em `lancamentos` | `permission denied` |
+| `carteira_app` tenta mudar um saldo | `permission denied` |
+| `carteira_app` grava transação sem lançamentos | recusada pelo gatilho de soma zero |
+
+Isto prova que o backup restaura e que as regras voltam junto. Não é uma rotina: não há agendamento, cópia fora da máquina nem recuperação até um instante específico.
