@@ -1,9 +1,9 @@
 import rateLimit from '@fastify/rate-limit'
 import swagger from '@fastify/swagger'
-import swaggerUi from '@fastify/swagger-ui'
 import Fastify, { type FastifyError } from 'fastify'
 import type pg from 'pg'
 import { ErroDeDominio } from '../dominio/erros.ts'
+import { rotasDeDocumentacao } from './docs.ts'
 import { enviarProblema } from './problemas.ts'
 import { rotasDeAutenticacao } from './rotas/autenticacao.ts'
 import { rotasDaCarteira } from './rotas/carteira.ts'
@@ -69,8 +69,6 @@ export async function criarApp(
       components: { securitySchemes: { token: { type: 'http', scheme: 'bearer' } } },
     },
   })
-  // Documentação navegável, com os arquivos servidos pela própria API e CSP do plugin.
-  await app.register(swaggerUi, { routePrefix: '/docs', staticCSP: true })
   app.setNotFoundHandler({ preHandler: app.rateLimit() }, (_request, reply) =>
     enviarProblema(reply, 'nao-encontrado', 'rota não encontrada'),
   )
@@ -87,6 +85,8 @@ export async function criarApp(
     }
   })
   app.get('/openapi.json', { schema: { hide: true } }, async () => app.swagger())
+
+  rotasDeDocumentacao(app)
 
   // Registros separados: o hook de autenticação da carteira não vale para cadastro e login.
   await app.register(async (publico) => rotasDeAutenticacao(publico, pool, limiteDeAcesso), { prefix: '/v1' })

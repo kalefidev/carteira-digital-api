@@ -57,7 +57,9 @@ test('no navegador a raiz leva à documentação, servida com CSP e sem arquivo 
   expect([raiz.statusCode, raiz.headers.location]).toEqual([302, '/docs'])
   const pagina = await ambiente.app.inject({ url: '/docs' })
   expect(pagina.statusCode).toBe(200)
-  expect(pagina.headers['content-security-policy']).toContain("default-src 'self'")
+  expect(pagina.headers['content-security-policy']).toContain("script-src 'self';")
   expect(pagina.body).not.toMatch(/(src|href)="https?:/)
-  expect((await ambiente.app.inject({ url: '/docs/static/swagger-ui-bundle.js' })).statusCode).toBe(200)
+  for (const [, url] of pagina.body.matchAll(/(?:src|href)="(\/[^"]*)"/g)) {
+    expect((await ambiente.app.inject({ url: url! })).statusCode, url).toBe(200)
+  }
 })
