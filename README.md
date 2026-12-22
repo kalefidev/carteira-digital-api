@@ -10,8 +10,9 @@ API de carteira digital com razão contábil em PostgreSQL: depósito, transfer�
 - Toda escrita que movimenta dinheiro ou abre conta tem chave de idempotência.
 - Senha com Argon2id; token de acesso de 15 minutos e renovação com rotação.
 - Erros em `application/problem+json`, limite de requisições e OpenAPI gerado dos esquemas.
+- A mesma imagem já rodou em VPC, ECS Fargate e RDS com Terraform; foi medida e desligada.
 
-[Modelo e regras do banco](docs/modelo.md) · [Desempenho medido](docs/desempenho.md) · [ADR: controle de concorrência](docs/adr/0001-concorrencia.md) · [Erros](docs/erros.md)
+[Modelo e regras do banco](docs/modelo.md) · [Desempenho medido](docs/desempenho.md) · [Na AWS](docs/aws.md) · [ADR: controle de concorrência](docs/adr/0001-concorrencia.md) · [Erros](docs/erros.md)
 
 ## Experimentar
 
@@ -40,7 +41,7 @@ As escritas que movimentam dinheiro e a abertura de conta exigem o cabeçalho `I
 
 ## Limitações
 
-- O limite de requisições fica na memória de cada instância. Na Vercel há várias, então ele é aproximado.
+- O limite de requisições fica na memória de cada instância. Na Vercel e no ECS há várias, então ele é aproximado.
 - Não há confirmação de e-mail, troca de senha nem logout; o cadastro revela se um e-mail já existe.
 - Sessões e tokens vencidos não são apagados.
 
