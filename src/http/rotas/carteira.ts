@@ -4,7 +4,7 @@ import { abrirConta, buscarConta, extrato, listarContas } from '../../aplicacao/
 import { depositar, estornar, type Resultado, transferir } from '../../aplicacao/transferir.ts'
 import { ValorInvalido } from '../../dominio/erros.ts'
 import { inteiro, instante, objeto, texto, uuid } from '../esquemas.ts'
-import { type CodigoDeErro, respostas } from '../problemas.ts'
+import { type CodigoDeErro, ERROS_DO_CORPO, respostas } from '../problemas.ts'
 import { exigirToken } from '../sessao.ts'
 
 // R$ 10 bilhões por movimento: bem abaixo de 2^53, onde o JSON começa a perder centavos.
@@ -26,7 +26,12 @@ const itemDoExtrato = objeto({
   criado_em: instante,
 })
 
-const ERROS_DE_ESCRITA: CodigoDeErro[] = ['nao-autenticado', 'chave-reutilizada', 'recurso-ocupado']
+const ERROS_DE_ESCRITA: CodigoDeErro[] = [
+  'nao-autenticado',
+  'chave-reutilizada',
+  'recurso-ocupado',
+  ...ERROS_DO_CORPO,
+]
 
 type Chave = { 'idempotency-key': string }
 type PorId = { id: string }
@@ -51,7 +56,7 @@ export function rotasDaCarteira(app: FastifyInstance, pool: pg.Pool) {
         summary: 'Abre uma conta',
         security: seguranca,
         headers: comChave,
-        response: respostas({ 201: conta }, 'nao-autenticado'),
+        response: respostas({ 201: conta }, 'nao-autenticado', ...ERROS_DO_CORPO),
       },
     },
     async (request, reply) => {
