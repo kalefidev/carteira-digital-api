@@ -1,0 +1,55 @@
+import type { FastifyReply } from 'fastify'
+
+/** Todo erro que a API devolve está aqui: status HTTP e título. */
+export const PROBLEMAS = {
+  'requisicao-invalida': [400, 'Requisição inválida'],
+  'credenciais-invalidas': [401, 'E-mail ou senha incorretos'],
+  'nao-autenticado': [401, 'Token de acesso ausente ou inválido'],
+  'renovacao-invalida': [401, 'Token de renovação inválido'],
+  'nao-encontrado': [404, 'Não encontrado'],
+  'email-ja-cadastrado': [409, 'E-mail já cadastrado'],
+  'chave-reutilizada': [422, 'Chave de idempotência reutilizada'],
+  'saldo-insuficiente': [422, 'Saldo insuficiente'],
+  'conta-repetida': [422, 'Origem e destino iguais'],
+  'erro-interno': [500, 'Erro interno'],
+} as const
+
+export type CodigoDeErro = keyof typeof PROBLEMAS
+
+export function enviarProblema(
+  reply: FastifyReply,
+  codigo: CodigoDeErro,
+  detail?: string,
+  status: number = PROBLEMAS[codigo][0],
+) {
+  return reply
+    .code(status)
+    .type('application/problem+json')
+    .send({ type: `urn:carteira-digital:erro:${codigo}`, title: PROBLEMAS[codigo][1], status, detail, codigo })
+}
+
+const esquemaDoProblema = {
+  type: 'object',
+  required: ['type', 'title', 'status', 'codigo'],
+  properties: {
+    type: { type: 'string' },
+    title: { type: 'string' },
+    status: { type: 'integer' },
+    detail: { type: 'string' },
+    codigo: { type: 'string' },
+  },
+}
+
+/** Esquemas de resposta de uma rota: o de sucesso e os erros que ela pode devolver. */
+export function respostas(sucesso: Record<number, object>, ...codigos: CodigoDeErro[]) {
+  const porStatus = new Map<number, CodigoDeErro[]>()
+  for (const codigo of [...codigos, 'requisicao-invalida', 'erro-interno'] as const) {
+    const status = PROBLEMAS[codigo][0]
+    porStatus.set(status, [...(porStatus.get(status) ?? []), codigo])
+  }
+  const erros = [...porStatus].map(([status, lista]) => [
+    status,
+    { description: lista.join(', '), content: { 'application/problem+json': { schema: esquemaDoProblema } } },
+  ])
+  return { ...sucesso, ...Object.fromEntries(erros) }
+}
