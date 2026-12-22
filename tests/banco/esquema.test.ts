@@ -77,6 +77,20 @@ describe('o banco recusa', () => {
     ).rejects.toMatchObject({ constraint: 'transacao_soma_zero' })
   })
 
+  test('par que soma zero acrescentado depois a uma transação fechada', async () => {
+    const id = await depositar(1000n)
+    const terceiraId = (await criarConta(pool)).contaId
+    await lancar('deposito', [[EXTERNA, -5n], [terceiraId, 5n]])
+    await expect(
+      pool.query(
+        `INSERT INTO lancamentos (transacao_id, conta_id, valor_centavos)
+         VALUES ($1, $2, -5), ($1, $3, 5)`,
+        [id, terceiraId, outraId],
+      ),
+    ).rejects.toMatchObject({ constraint: 'transacao_soma_zero' })
+    expect(await saldoDe(pool, outraId)).toBe(0n)
+  })
+
   test('saldo negativo em conta de cliente', async () => {
     await depositar(100n)
     await expect(lancar('transferencia', [[contaId, -101n], [outraId, 101n]])).rejects.toMatchObject({
