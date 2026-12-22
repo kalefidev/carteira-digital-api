@@ -13,14 +13,20 @@ export type OpcoesDoApp = {
   limite?: number
   /** O mesmo para cadastro, login e renovação, onde se tenta adivinhar senha. */
   limiteDeAcesso?: number
+  /** Rede do balanceador (CIDR, separados por vírgula). Sem ela, x-forwarded-for é ignorado. */
+  proxyConfiavel?: string
 }
 
-export async function criarApp(pool: pg.Pool, { logger = false, limite = 100, limiteDeAcesso = 10 }: OpcoesDoApp = {}) {
+export async function criarApp(
+  pool: pg.Pool,
+  { logger = false, limite = 100, limiteDeAcesso = 10, proxyConfiavel = '' }: OpcoesDoApp = {},
+) {
   const app = Fastify({
     logger,
     bodyLimit: 16 * 1024,
-    // Na Vercel o IP do cliente vem em x-forwarded-for, que a plataforma sobrescreve.
-    trustProxy: Boolean(process.env.VERCEL),
+    // Na Vercel o IP do cliente vem em x-forwarded-for, que a plataforma sobrescreve. O ALB só acrescenta
+    // o IP no fim da lista: confiando só na rede dele, o que o cliente inventar antes é ignorado.
+    trustProxy: process.env.VERCEL ? true : proxyConfiavel || false,
     // Sem conversão de tipo: "10", true e null não viram dinheiro. Campo a mais é erro, não é descartado.
     ajv: { customOptions: { coerceTypes: false, removeAdditional: false } },
   })

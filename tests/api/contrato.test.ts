@@ -30,6 +30,15 @@ describe('limite de requisições', () => {
     await app.close()
   })
 
+  test('atrás do ALB, inventar x-forwarded-for não dá limite novo', async () => {
+    const { app } = await subirApp({ limite: 1, proxyConfiavel: '127.0.0.0/8' })
+    const pedir = (ips: string) => app.inject({ url: '/', headers: { 'x-forwarded-for': ips } })
+    expect((await pedir('203.0.113.1')).statusCode).toBe(200)
+    expect((await pedir('198.51.100.9, 203.0.113.1')).statusCode).toBe(429)
+    expect((await pedir('203.0.113.2')).statusCode).toBe(200)
+    await app.close()
+  })
+
   test('rota inexistente também conta', async () => {
     const { app } = await subirApp({ limite: 1 })
     expect((await app.inject({ url: '/nada' })).statusCode).toBe(404)

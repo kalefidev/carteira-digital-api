@@ -1,0 +1,104 @@
+name: deploy
+
+# Só com disparo manual: o merge nunca liga nada que gaste crédito. Este workflow publica uma versão
+# em um ambiente que já existe; quem cria e destrói o ambiente é o Terraform, fora daqui.
+on:
+  workflow_dispatch:
+    inputs:
+      limite_por_minuto:
+        description: Requisições por minuto, por IP, rota e tarefa
+        default: '100'
+
+permissions:
+  contents: read
+  id-token: write # troca o token do GitHub por credencial temporária da AWS
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  NOME: carteira-digital-api
+  AWS_PAGER: ''
+
+jobs:
+  ecs:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-2
+          mask-aws-account-id: true
+      - name: Conta no plano Free
+        run: bash infra/trava-custo.sh
+
+      - name: O ambiente existe?
+        run: |
+          aws ecs describe-services --cluster "$NOME" --services "$NOME" --query 'services[0]' > "$RUNNER_TEMP/servico.json"
+          jq -e '.status == "ACTIVE"' "$RUNNER_TEMP/servico.json" > /dev/null || { echo '::error::ambiente desligado; crie com o Terraform antes'; exit 1; }
+
+      - name: Imagem, uma vez por commit
+        run: |
+          registro=$(aws sts get-caller-identity --query Account --output text).dkr.ecr.us-east-2.amazonaws.com
+          echo "IMAGEM=$registro/$NOME:$GITHUB_SHA" >> "$GITHUB_ENV"
+          if aws ecr describe-images --repository-name "$NOME" --image-ids imageTag="$GITHUB_SHA" > /dev/null 2>&1; then
+            echo 'já publicada'; exit
+          fi
+          aws ecr get-login-password | docker login -u AWS --password-stdin "$registro"
+          docker build -t "$registro/$NOME:$GITHUB_SHA" .
+          docker push -q "$registro/$NOME:$GITHUB_SHA"
+
+      - name: Registrar as versões
+        env:
+          LIMITE: ${{ inputs.limite_por_minuto }}
+        run: |
+          [[ "$LIMITE" =~ ^[0-9]+$ ]] || { echo '::error::limite inválido'; exit 1; }
+          registrar() { # copia a definição mais nova, só trocando imagem e limite
+            aws ecs describe-task-definition --task-definition "$1" --query taskDefinition |
+              jq --arg imagem "$IMAGEM" --arg limite "$LIMITE" --arg nome "$NOME" '
+                {family, requiresCompatibilities, networkMode, cpu, memory, executionRoleArn, containerDefinitions}
+                | .containerDefinitions[0].image = $imagem
+                | (.containerDefinitions[0].environment[] | select(.name == "LIMITE_POR_MINUTO") | .value) = $limite
+                | .tags = [{key: "projeto", value: $nome}]' > "$RUNNER_TEMP/versao.json"
+            aws ecs register-task-definition --cli-input-json "file://$RUNNER_TEMP/versao.json" \
+              --query taskDefinition.taskDefinitionArn --output text
+          }
+          echo "MIGRACAO=$(registrar "$NOME-migracao")" >> "$GITHUB_ENV"
+          echo "API=$(registrar "$NOME")" >> "$GITHUB_ENV"
+
+      - name: Migration em tarefa avulsa, antes de trocar a API
+        run: |
+          rede=$(jq -c .networkConfiguration "$RUNNER_TEMP/servico.json")
+          tarefa=$(aws ecs run-task --cluster "$NOME" --task-definition "$MIGRACAO" --launch-type FARGATE \
+            --network-configuration "$rede" --query 'tasks[0].taskArn' --output text)
+          aws ecs wait tasks-stopped --cluster "$NOME" --tasks "$tarefa"
+          aws logs get-log-events --log-group-name "/ecs/$NOME" --log-stream-name "migracao/migracao/${tarefa##*/}" \
+            --start-from-head --query 'events[].[message]' --output text || true
+          aws ecs describe-tasks --cluster "$NOME" --tasks "$tarefa" --query 'tasks[0]' > "$RUNNER_TEMP/tarefa.json"
+          jq '{stoppedReason, codigo: .containers[0].exitCode, motivo: .containers[0].reason}' "$RUNNER_TEMP/tarefa.json"
+          jq -e '.containers[0].exitCode == 0' "$RUNNER_TEMP/tarefa.json" > /dev/null
+
+      - name: Trocar a versão e esperar estabilizar
+        run: |
+          aws ecs update-service --cluster "$NOME" --service "$NOME" --task-definition "$API" --desired-count 2 \
+            --query 'service.deployments[].[status,desiredCount,rolloutState]' --output text
+          aws ecs wait services-stable --cluster "$NOME" --services "$NOME"
+          # O circuit breaker volta à versão anterior e também "estabiliza": conferir qual ficou.
+          test "$(aws ecs describe-services --cluster "$NOME" --services "$NOME" --query 'services[0].taskDefinition' --output text)" = "$API"
+
+      - name: Entrar pela internet, passando por ALB, tarefa e banco
+        run: |
+          url=http://$(aws elbv2 describe-load-balancers --names "$NOME" --query 'LoadBalancers[0].DNSName' --output text)
+          curl -fsS --retry 5 --retry-all-errors "$url/"
+          curl -fsS --retry 3 -o /dev/null -w '\nlogin: %{http_code}\n' "$url/v1/sessoes" \
+            -H 'content-type: application/json' -d '{"email":"ana@exemplo.test","senha":"demonstracao-ficticia"}'
