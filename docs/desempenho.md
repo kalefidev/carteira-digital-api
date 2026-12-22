@@ -239,3 +239,106 @@ Execution Time: 0.149 ms
 ```
 
 </details>
+
+## Página distante: `OFFSET` contra cursor
+
+Conta movimentada, 20 itens por página, já com o índice novo.
+
+| Página | `OFFSET` | Blocos | Cursor | Blocos |
+|---:|---:|---:|---:|---:|
+| 1 | 0,089 ms | 93 | 0,094 ms | 93 |
+| 100 | 23,7 ms | 10.723 | 0,114 ms | 96 |
+| 1.000 | 263,9 ms | 18.891 | 0,116 ms | 97 |
+| 2.000 | 289,9 ms | 18.891 | 0,109 ms | 96 |
+
+Na primeira página são iguais. Depois, o `OFFSET` precisa montar e descartar tudo o que vem antes; a partir de certo ponto o PostgreSQL desiste do índice e lê a tabela de transações inteira. O cursor entra direto na posição, então o custo não depende da página. O preço é não poder pular para uma página qualquer, o que um extrato não precisa.
+
+<details><summary>Página 2.000 com `OFFSET`</summary>
+
+```
+Limit  (cost=41151.09..41153.53 rows=21 width=69) (actual time=291.483..311.328 rows=21.00 loops=1)
+  Buffers: shared hit=16008 read=2883
+  ->  Gather Merge  (cost=36494.76..42419.06 rows=50867 width=69) (actual time=259.828..310.110 rows=40001.00 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=16008 read=2883
+        ->  Sort  (cost=35494.73..35547.72 rows=21195 width=69) (actual time=200.137..200.810 rows=13758.67 loops=3)
+              Sort Key: l.criado_em DESC, l.id DESC
+              Sort Method: quicksort  Memory: 2894kB
+              Buffers: shared hit=16008 read=2883
+              Worker 0:  Sort Method: quicksort  Memory: 2231kB
+              Worker 1:  Sort Method: quicksort  Memory: 2824kB
+              ->  Parallel Hash Join  (cost=23007.51..33971.72 rows=21195 width=69) (actual time=24.820..177.964 rows=15900.33 loops=3)
+                    Hash Cond: (t.id = l.transacao_id)
+                    Buffers: shared hit=15978 read=2883
+                    ->  Parallel Seq Scan on transacoes t  (cost=0.00..10417.33 rows=208333 width=45) (actual time=0.106..36.320 rows=166666.67 loops=3)
+                          Buffers: shared hit=5451 read=2883
+                    ->  Parallel Hash  (cost=22742.58..22742.58 rows=21195 width=40) (actual time=24.460..24.461 rows=15900.33 loops=3)
+                          Buckets: 65536  Batches: 1  Memory Usage: 3904kB
+                          Buffers: shared hit=10527
+                          ->  Parallel Bitmap Heap Scan on lancamentos l  (cost=1858.64..22742.58 rows=21195 width=40) (actual time=2.461..20.963 rows=23850.50 loops=2)
+                                Recheck Cond: (conta_id = '01a29f50-3d81-7132-a502-1a9728cb4589'::uuid)
+                                Heap Blocks: exact=9459
+                                Buffers: shared hit=10527
+                                Worker 1:  Heap Blocks: exact=724
+                                ->  Bitmap Index Scan on lancamentos_conta  (cost=0.00..1845.93 rows=50867 width=0) (actual time=3.572..3.572 rows=47701.00 loops=1)
+                                      Index Cond: (conta_id = '01a29f50-3d81-7132-a502-1a9728cb4589'::uuid)
+                                      Index Searches: 1
+                                      Buffers: shared hit=344
+Planning:
+  Buffers: shared hit=20
+Planning Time: 0.222 ms
+Execution Time: 311.555 ms
+```
+
+</details>
+<details><summary>Página 2.000 com cursor</summary>
+
+```
+Limit  (cost=9.29..150.87 rows=21 width=69) (actual time=0.034..0.081 rows=21.00 loops=1)
+  Buffers: shared hit=96
+  InitPlan 1
+    ->  Index Scan using lancamentos_pkey on lancamentos  (cost=0.42..8.45 rows=1 width=8) (actual time=0.012..0.012 rows=1.00 loops=1)
+          Index Cond: (id = '1165312'::bigint)
+          Filter: (conta_id = '01a29f50-3d81-7132-a502-1a9728cb4589'::uuid)
+          Index Searches: 1
+          Buffers: shared hit=4
+  ->  Nested Loop  (cost=0.85..114311.85 rows=16956 width=69) (actual time=0.033..0.078 rows=21.00 loops=1)
+        Buffers: shared hit=96
+        ->  Index Scan Backward using lancamentos_conta on lancamentos l  (cost=0.42..48891.21 rows=16956 width=40) (actual time=0.026..0.033 rows=21.00 loops=1)
+              Index Cond: ((conta_id = '01a29f50-3d81-7132-a502-1a9728cb4589'::uuid) AND (ROW(criado_em, id) < ROW((InitPlan 1).col1, '1165312'::bigint)))
+              Index Searches: 1
+              Buffers: shared hit=12
+        ->  Index Scan using transacoes_pkey on transacoes t  (cost=0.42..3.86 rows=1 width=45) (actual time=0.002..0.002 rows=1.00 loops=21)
+              Index Cond: (id = l.transacao_id)
+              Index Searches: 21
+              Buffers: shared hit=84
+Planning:
+  Buffers: shared hit=20
+Planning Time: 0.242 ms
+Execution Time: 0.106 ms
+```
+
+</details>
+
+## Partição por mês: medida e não adotada
+
+A mesma massa em uma tabela com 24 partições mensais, com o mesmo índice, `ANALYZE` e `VACUUM`. As chaves estrangeiras não foram recriadas na cópia; isso não muda as leituras.
+
+| Consulta | Conta | Tabela inteira | Por mês |
+|---|---|---:|---:|
+| Extrato, 1ª página | movimentada | 0,090 ms | 0,199 ms |
+| Extrato até 1 ano atrás | movimentada | 0,097 ms | 0,232 ms |
+| Saldo em data passada | movimentada | 11,1 ms | 14,3 ms |
+| | comum | 0,081 ms | 0,239 ms |
+| Relatório mensal | movimentada | 82,5 ms | 96,1 ms |
+| | comum | 0,471 ms | 0,839 ms |
+| Soma de uma transação (gatilho) | | 0,048 ms | 0,235 ms |
+| Volume do último mês, todas as contas | | 30,6 ms | 13,0 ms |
+
+**Decisão: não particionar.** Todas as consultas da API ficaram mais lentas, porque precisam procurar em várias partições. Só ganhou o volume mensal do sistema inteiro, que a API não oferece. Há ainda dois custos:
+
+- **Unicidade mais fraca.** Toda restrição única precisa incluir a data. `UNIQUE (transacao_id, conta_id)` deixaria passar a mesma conta duas vezes na mesma transação com datas diferentes, e o `id` sozinho deixaria de ser chave.
+- **Soma zero mais cara.** O gatilho procura pela transação, sem data, e passa pelas 24 partições a cada gravação: 71 blocos em vez de 4.
+
+A maior vantagem da partição é descartar meses antigos de uma vez, e um razão não descarta nada. Vale medir de novo se a tabela deixar de caber na memória ou se surgir uma regra de arquivamento.
