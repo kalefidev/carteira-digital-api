@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       limite_por_minuto:
-        description: Requisições por minuto, por IP, rota e tarefa
+        description: Requisições por minuto, por IP e por tarefa
         default: '100'
 
 permissions:

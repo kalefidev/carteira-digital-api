@@ -9,7 +9,7 @@ import { rotasDaCarteira } from './rotas/carteira.ts'
 
 export type OpcoesDoApp = {
   logger?: boolean
-  /** Requisições por minuto, por IP e por rota. */
+  /** Requisições por minuto e por IP, somando todas as rotas que não têm limite próprio. */
   limite?: number
   /** O mesmo para cadastro, login e renovação, onde se tenta adivinhar senha. */
   limiteDeAcesso?: number
