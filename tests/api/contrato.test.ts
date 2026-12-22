@@ -49,5 +49,15 @@ describe('limite de requisições', () => {
 
 test('a raiz diz o que é e onde está o contrato', async () => {
   const resposta = await ambiente.app.inject({ url: '/' })
-  expect(resposta.json()).toMatchObject({ openapi: '/openapi.json' })
+  expect(resposta.json()).toMatchObject({ openapi: '/openapi.json', documentacao: '/docs' })
+})
+
+test('no navegador a raiz leva à documentação, servida com CSP e sem arquivo de fora', async () => {
+  const raiz = await ambiente.app.inject({ url: '/', headers: { accept: 'text/html,*/*' } })
+  expect([raiz.statusCode, raiz.headers.location]).toEqual([302, '/docs'])
+  const pagina = await ambiente.app.inject({ url: '/docs' })
+  expect(pagina.statusCode).toBe(200)
+  expect(pagina.headers['content-security-policy']).toContain("default-src 'self'")
+  expect(pagina.body).not.toMatch(/(src|href)="https?:/)
+  expect((await ambiente.app.inject({ url: '/docs/static/swagger-ui-bundle.js' })).statusCode).toBe(200)
 })

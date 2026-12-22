@@ -1,5 +1,6 @@
 import rateLimit from '@fastify/rate-limit'
 import swagger from '@fastify/swagger'
+import swaggerUi from '@fastify/swagger-ui'
 import Fastify, { type FastifyError } from 'fastify'
 import type pg from 'pg'
 import { ErroDeDominio } from '../dominio/erros.ts'
@@ -62,20 +63,29 @@ export async function criarApp(
         version: '0.1.0',
         description:
           'Projeto de demonstração; o dinheiro é fictício. Valores em centavos. Erros em ' +
-          'application/problem+json, com o campo `codigo`.',
+          'application/problem+json, com o campo `codigo`. Para experimentar: entre em POST /v1/sessoes com ' +
+          'ana@exemplo.test e a senha pública demonstracao-ficticia, e cole o access_token em Authorize.',
       },
       components: { securitySchemes: { token: { type: 'http', scheme: 'bearer' } } },
     },
   })
+  // Documentação navegável, com os arquivos servidos pela própria API e CSP do plugin.
+  await app.register(swaggerUi, { routePrefix: '/docs', staticCSP: true })
   app.setNotFoundHandler({ preHandler: app.rateLimit() }, (_request, reply) =>
     enviarProblema(reply, 'nao-encontrado', 'rota não encontrada'),
   )
 
-  app.get('/', { schema: { hide: true } }, async () => ({
-    nome: 'carteira-digital-api',
-    aviso: 'projeto de demonstração, dinheiro fictício',
-    openapi: '/openapi.json',
-  }))
+  // Navegador vai para a documentação; o resto (healthcheck, curl) continua recebendo o JSON.
+  app.get('/', { schema: { hide: true } }, async (request, reply) => {
+    reply.header('vary', 'accept')
+    if (request.headers.accept?.includes('text/html')) return reply.redirect('/docs')
+    return {
+      nome: 'carteira-digital-api',
+      aviso: 'projeto de demonstração, dinheiro fictício',
+      documentacao: '/docs',
+      openapi: '/openapi.json',
+    }
+  })
   app.get('/openapi.json', { schema: { hide: true } }, async () => app.swagger())
 
   // Registros separados: o hook de autenticação da carteira não vale para cadastro e login.

@@ -3,7 +3,7 @@
   "info": {
     "title": "carteira-digital-api",
     "version": "0.1.0",
-    "description": "Projeto de demonstração; o dinheiro é fictício. Valores em centavos. Erros em application/problem+json, com o campo `codigo`."
+    "description": "Projeto de demonstração; o dinheiro é fictício. Valores em centavos. Erros em application/problem+json, com o campo `codigo`. Para experimentar: entre em POST /v1/sessoes com ana@exemplo.test e a senha pública demonstracao-ficticia, e cole o access_token em Authorize."
   },
   "components": {
     "securitySchemes": {
