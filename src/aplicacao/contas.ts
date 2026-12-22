@@ -49,8 +49,8 @@ export type ItemDoExtrato = {
 type Filtro = { limite: number; antesDe?: bigint; de?: string; ate?: string }
 
 /**
- * Do mais novo para o mais antigo. O cursor é o id do último item visto: os lançamentos de uma conta
- * são gravados com ela travada, então um novo sempre recebe id maior e não desloca as páginas.
+ * Do mais novo para o mais antigo, na ordem do índice lancamentos_conta. O cursor é o id do último item
+ * visto e a página continua depois da posição dele: lançamento novo não repete nem esconde os antigos.
  */
 export async function extrato(pool: pg.Pool, usuarioId: string, contaId: string, filtro: Filtro) {
   await buscarConta(pool, usuarioId, contaId)
@@ -59,10 +59,11 @@ export async function extrato(pool: pg.Pool, usuarioId: string, contaId: string,
     `SELECT l.id, l.transacao_id, t.tipo, t.estorna_id, l.valor_centavos, l.criado_em
        FROM lancamentos l JOIN transacoes t ON t.id = l.transacao_id
       WHERE l.conta_id = $1
-        AND ($2::bigint IS NULL OR l.id < $2)
+        AND ($2::bigint IS NULL OR (l.criado_em, l.id) <
+             ((SELECT criado_em FROM lancamentos WHERE id = $2 AND conta_id = $1), $2))
         AND ($3::timestamptz IS NULL OR l.criado_em >= $3)
         AND ($4::timestamptz IS NULL OR l.criado_em < $4)
-      ORDER BY l.id DESC
+      ORDER BY l.criado_em DESC, l.id DESC
       LIMIT $5`,
     // Um a mais, só para saber se existe próxima página.
     [contaId, antesDe, de, ate, limite + 1],
