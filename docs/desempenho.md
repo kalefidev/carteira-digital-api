@@ -336,7 +336,7 @@ A mesma massa em uma tabela com 24 partições mensais, com o mesmo índice, `AN
 | Soma de uma transação (gatilho) | | 0,048 ms | 0,235 ms |
 | Volume do último mês, todas as contas | | 30,6 ms | 13,0 ms |
 
-**Decisão: não particionar.** Todas as consultas da API ficaram mais lentas, porque precisam procurar em várias partições. Só ganhou o volume mensal do sistema inteiro, que a API não oferece. Há ainda dois custos:
+**Decisão: não particionar.** O extrato, o saldo em data e o relatório por conta ficaram mais lentos. Só ganhou o volume mensal do sistema inteiro, que hoje ninguém consulta. (Na API existe só o extrato; saldo em data e relatório são consultas em `db/consultas`.) Há ainda dois custos:
 
 - **Unicidade mais fraca.** Toda restrição única precisa incluir a data. `UNIQUE (transacao_id, conta_id)` deixaria passar a mesma conta duas vezes na mesma transação com datas diferentes, e o `id` sozinho deixaria de ser chave.
 - **Soma zero mais cara.** O gatilho procura pela transação, sem data, e passa pelas 24 partições a cada gravação: 71 blocos em vez de 4.
