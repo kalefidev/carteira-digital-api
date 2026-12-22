@@ -11,7 +11,10 @@ export const PROBLEMAS = {
   'chave-reutilizada': [422, 'Chave de idempotência reutilizada'],
   'saldo-insuficiente': [422, 'Saldo insuficiente'],
   'conta-repetida': [422, 'Origem e destino iguais'],
+  'estorno-nao-permitido': [422, 'Estorno não permitido'],
+  'ja-estornada': [409, 'Transação já estornada'],
   'erro-interno': [500, 'Erro interno'],
+  'recurso-ocupado': [503, 'Conta ocupada'],
 } as const
 
 export type CodigoDeErro = keyof typeof PROBLEMAS

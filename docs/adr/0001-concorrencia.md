@@ -45,4 +45,5 @@ O saldo e a soma zero se mantiveram nos três casos. O que a trava evita são er
 - Transferências da mesma conta andam em fila. A vazão por conta é limitada pela duração da transação, por isso nada de chamada externa dentro dela.
 - Todo depósito trava a conta `externa`, então os depósitos do sistema inteiro andam em fila. Se virar gargalo medido, dividir a conta externa em várias.
 - Pedidos repetidos com a mesma chave seguram uma conexão do pool enquanto esperam o primeiro.
-- Não há tempo limite de espera por trava. Ele entra junto com a API HTTP.
+- Uma transação espera no máximo 3 segundos por uma trava (`SET LOCAL lock_timeout`). Passando disso, o banco devolve `55P03`, nada é gravado e a API responde `503` com `Retry-After`; o cliente repete com a mesma chave.
+- O estorno usa o mesmo caminho e, com as contas travadas, confere se a transação já foi estornada.

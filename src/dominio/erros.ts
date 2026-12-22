@@ -8,6 +8,8 @@ export type CodigoDeDominio =
   | 'chave-reutilizada'
   | 'saldo-insuficiente'
   | 'conta-repetida'
+  | 'estorno-nao-permitido'
+  | 'ja-estornada'
 
 /** Recusa por regra de negócio. Qualquer outro erro é falha técnica e pode ser repetido com a mesma chave. */
 export abstract class ErroDeDominio extends Error {
@@ -41,4 +43,10 @@ export class NaoAutenticado extends ErroDeDominio {
 }
 export class RenovacaoInvalida extends ErroDeDominio {
   readonly codigo = 'renovacao-invalida'
+}
+export class EstornoNaoPermitido extends ErroDeDominio {
+  readonly codigo = 'estorno-nao-permitido'
+}
+export class TransacaoJaEstornada extends ErroDeDominio {
+  readonly codigo = 'ja-estornada'
 }

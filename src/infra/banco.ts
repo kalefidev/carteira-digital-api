@@ -11,6 +11,10 @@ export function criarPool(url: string | undefined, max = 10): pg.Pool {
   return pool
 }
 
+// Quanto uma transação espera por uma trava antes de desistir (erro 55P03). O pedido pode ser
+// repetido com a mesma chave. Sem isto, uma transação presa seguraria todas as da mesma conta.
+const ESPERA_POR_TRAVA = '3s'
+
 /** Executa `fn` entre BEGIN e COMMIT na mesma conexão. Qualquer erro desfaz tudo. */
 export async function emTransacao<T>(pool: pg.Pool, fn: (cliente: pg.PoolClient) => Promise<T>): Promise<T> {
   const cliente = await pool.connect()
@@ -21,7 +25,8 @@ export async function emTransacao<T>(pool: pg.Pool, fn: (cliente: pg.PoolClient)
   }
   cliente.on('error', aoQuebrar)
   try {
-    await cliente.query('BEGIN')
+    // SET LOCAL vale só nesta transação, o que também funciona atrás de um pool como o do Neon.
+    await cliente.query(`BEGIN; SET LOCAL lock_timeout = '${ESPERA_POR_TRAVA}'`)
     const resultado = await fn(cliente)
     await cliente.query('COMMIT')
     return resultado
