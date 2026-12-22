@@ -1,0 +1,24 @@
+{
+  "name": "carteira-digital-api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "migrar": "node --env-file-if-exists=.env src/infra/migrar.ts",
+    "typecheck": "tsc",
+    "test": "vitest run",
+    "test:concorrencia": "vitest run tests/concorrencia"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
