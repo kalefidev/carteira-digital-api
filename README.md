@@ -11,7 +11,7 @@ API de carteira digital com razão contábil em PostgreSQL: depósito, transfer�
 - Senha com Argon2id; token de acesso de 15 minutos e renovação com rotação.
 - Erros em `application/problem+json`, limite de requisições e OpenAPI gerado dos esquemas.
 
-[Modelo e regras do banco](docs/modelo.md) · [ADR: controle de concorrência](docs/adr/0001-concorrencia.md) · [Erros](docs/erros.md)
+[Modelo e regras do banco](docs/modelo.md) · [Desempenho medido](docs/desempenho.md) · [ADR: controle de concorrência](docs/adr/0001-concorrencia.md) · [Erros](docs/erros.md)
 
 ## Experimentar
 

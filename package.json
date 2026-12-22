@@ -9,6 +9,9 @@
   "scripts": {
     "migrar": "node --env-file-if-exists=.env src/infra/migrar.ts",
     "seed": "node --env-file-if-exists=.env db/seed/demo.ts",
+    "carga": "node --env-file-if-exists=.env db/carga/carga.ts",
+    "medir": "node --env-file-if-exists=.env db/carga/medir.ts",
+    "medir:particao": "node --env-file-if-exists=.env db/carga/particao.ts",
     "typecheck": "tsc",
     "start": "node --env-file-if-exists=.env src/server.ts",
     "test": "vitest run",
