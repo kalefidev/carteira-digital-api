@@ -38,3 +38,34 @@ jobs:
       - run: npm run typecheck
       - run: psql "$DATABASE_URL_DONO" -v senha_app=ci -f db/papeis.sql
       - run: npm test
+
+  imagem:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      DATABASE_URL_DONO: postgres://postgres:ci@localhost:5432/postgres
+      DATABASE_URL: postgres://carteira_app:ci@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v7
+      - name: Imagem e banco, ao mesmo tempo
+        run: |
+          docker run -d --name banco --network host -e POSTGRES_PASSWORD=ci postgres:18 &
+          docker build -q -t carteira .
+          wait
+          timeout 60 sh -c 'until docker exec banco pg_isready -h 127.0.0.1 -U postgres; do sleep 1; done'
+      - name: Preparar o banco como a tarefa avulsa do ECS
+        run: |
+          docker run --rm --network host -e DATABASE_URL_DONO -e DATABASE_URL carteira \
+            sh -c 'node src/infra/papel.ts && node src/infra/migrar.ts && node db/seed/demo.ts'
+      - name: Sem root, sem escrita em disco, saudável e com parada limpa
+        run: |
+          docker run -d --name api --network host --read-only -e DATABASE_URL carteira
+          timeout 60 sh -c 'until [ "$(docker inspect -f "{{.State.Health.Status}}" api)" = healthy ]; do sleep 1; done'
+          test "$(docker exec api id -u)" != 0
+          curl -fsS localhost:3000/v1/sessoes -H 'content-type: application/json' -o /dev/null \
+            -d '{"email":"ana@exemplo.test","senha":"demonstracao-ficticia"}'
+          docker stop -t 10 api
+          test "$(docker inspect -f '{{.State.ExitCode}}' api)" = 0
+          docker images carteira --format '{{.Size}}'
+      - if: failure()
+        run: docker logs api || true
